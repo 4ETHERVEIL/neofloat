@@ -15,6 +15,17 @@ enum class WindowSizePreset(
     LARGE("Besar", 0.88f, 0.72f),
 }
 
+enum class SidebarDensity(
+    val label: String,
+    val iconDp: Int,
+    val rowPadDp: Int,
+    val textSp: Float,
+) {
+    COMPACT("Ringkas", 26, 6, 12f),
+    NORMAL("Normal", 34, 8, 13f),
+    LARGE("Besar", 42, 10, 14f),
+}
+
 enum class LaunchMode(val label: String, val subtitle: String) {
     AUTO("Otomatis", "Shizuku jika aktif, lalu Freeform standar"),
     FREEFORM("Freeform Standar", "ActivityOptions Android (butuh dukungan Freeform HP)"),
@@ -54,6 +65,9 @@ data class FloatingConfig(
     val edgeHeightDp: Int = 108,
     val edgeOpacityPercent: Int = 92,
     val edgeYFraction: Float = 0.36f,
+    val sidebarWidthDp: Int = 224,
+    val sidebarMaxHeightPercent: Int = 58,
+    val sidebarDensity: SidebarDensity = SidebarDensity.NORMAL,
     val windowSizePreset: WindowSizePreset = WindowSizePreset.MEDIUM,
     val launchMode: LaunchMode = LaunchMode.AUTO,
 )

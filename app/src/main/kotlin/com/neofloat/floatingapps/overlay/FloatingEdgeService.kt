@@ -385,13 +385,17 @@ class FloatingEdgeService : Service() {
             setOnClickListener { removeSidebar() }
         }
 
-        val panel = buildSidebarPanel(config, apps)
+        val (_, screenH) = screenDimensions()
+        val maxPanelHeight = (screenH * (config.sidebarMaxHeightPercent / 100f)).toInt()
+            .coerceAtLeast(NeoDrawableFactory.dp(this, 220))
+        val maxScrollHeight = (maxPanelHeight - NeoDrawableFactory.dp(this, 118))
+            .coerceAtLeast(NeoDrawableFactory.dp(this, 96))
+
+        val panel = buildSidebarPanel(config, apps, maxScrollHeight)
         val shadowWrapped = NeoDrawableFactory.wrapWithHardShadow(this, panel, shadowOffsetDp = 6, radiusDp = 4f)
         shadowWrapped.setOnClickListener { /* Konsumsi tap di dalam panel agar backdrop tidak menutup. */ }
 
-        val panelWidthPx = NeoDrawableFactory.dp(this, 232)
-        val (_, screenH) = screenDimensions()
-        val maxPanelHeight = (screenH * 0.72f).toInt().coerceAtLeast(NeoDrawableFactory.dp(this, 280))
+        val panelWidthPx = NeoDrawableFactory.dp(this, config.sidebarWidthDp)
 
         val panelGravity = if (config.edgeSide == EdgeSide.RIGHT) {
             Gravity.CENTER_VERTICAL or Gravity.END
@@ -407,21 +411,6 @@ class FloatingEdgeService : Service() {
             val sideMargin = NeoDrawableFactory.dp(this@FloatingEdgeService, 10)
             leftMargin = sideMargin
             rightMargin = sideMargin
-        }
-
-        // Batasi tinggi maksimum ScrollView di dalam panel agar tetap nyaman pada layar pendek.
-        val scrollContainer = panel.findViewWithTag<ScrollView>(TAG_SCROLL)
-        panel.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-            if (v.height > maxPanelHeight && scrollContainer != null) {
-                val excess = v.height - maxPanelHeight
-                val nextH = (scrollContainer.height - excess).coerceAtLeast(NeoDrawableFactory.dp(this, 120))
-                if (scrollContainer.layoutParams.height != nextH) {
-                    scrollContainer.post {
-                        scrollContainer.layoutParams.height = nextH
-                        scrollContainer.requestLayout()
-                    }
-                }
-            }
         }
 
         backdrop.addView(shadowWrapped, panelParams)
@@ -447,7 +436,11 @@ class FloatingEdgeService : Service() {
         edgeHandleView?.visibility = View.VISIBLE
     }
 
-    private fun buildSidebarPanel(config: FloatingConfig, apps: List<InstalledApp>): LinearLayout {
+    private fun buildSidebarPanel(
+        config: FloatingConfig,
+        apps: List<InstalledApp>,
+        maxScrollHeightPx: Int,
+    ): LinearLayout {
         val pad12 = NeoDrawableFactory.dp(this, 12)
         val pad10 = NeoDrawableFactory.dp(this, 10)
         val pad8 = NeoDrawableFactory.dp(this, 8)
@@ -521,9 +514,8 @@ class FloatingEdgeService : Service() {
         panel.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         panel.addView(dividerTop, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, NeoDrawableFactory.dp(this, 3)))
 
-        // App list area
-        val scrollView = ScrollView(this).apply {
-            tag = TAG_SCROLL
+        // App list area (wrap_content jika app sedikit, scroll otomatis jika melebihi maxScrollHeightPx)
+        val scrollView = MaxHeightScrollView(this, maxScrollHeightPx).apply {
             isVerticalScrollBarEnabled = true
         }
         val listContainer = LinearLayout(this).apply {
@@ -609,13 +601,15 @@ class FloatingEdgeService : Service() {
     }
 
     private fun buildAppRow(app: InstalledApp, config: FloatingConfig): LinearLayout {
-        val pad8 = NeoDrawableFactory.dp(this, 8)
-        val iconSize = NeoDrawableFactory.dp(this, 34)
+        val density = config.sidebarDensity
+        val rowPad = NeoDrawableFactory.dp(this, density.rowPadDp)
+        val iconSize = NeoDrawableFactory.dp(this, density.iconDp)
+        val gap = NeoDrawableFactory.dp(this, 8)
 
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(pad8, pad8, pad8, pad8)
+            setPadding(rowPad, rowPad, rowPad, rowPad)
             background = NeoDrawableFactory.rippleBox(
                 context = this@FloatingEdgeService,
                 fillColor = Color.WHITE,
@@ -645,17 +639,17 @@ class FloatingEdgeService : Service() {
 
         val labelView = TextView(this).apply {
             text = app.label
-            textSize = 13f
+            textSize = density.textSp
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(NeoColorsHex.INK)
-            setPadding(pad8, 0, pad8, 0)
+            setPadding(gap, 0, gap, 0)
         }
 
         val launchTag = TextView(this).apply {
             text = "↗"
-            textSize = 13f
+            textSize = density.textSp
             gravity = Gravity.CENTER
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(NeoColorsHex.INK)
@@ -666,7 +660,7 @@ class FloatingEdgeService : Service() {
                 radiusDp = 3f,
             )
         }
-        val badgeSize = NeoDrawableFactory.dp(this, 26)
+        val badgeSize = NeoDrawableFactory.dp(this, (density.iconDp * 0.76f).toInt().coerceIn(22, 30))
 
         row.addView(iconFrame)
         row.addView(labelView, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -691,10 +685,19 @@ class FloatingEdgeService : Service() {
         }
     }
 
+    private class MaxHeightScrollView(
+        context: Context,
+        private val maxHeightPx: Int,
+    ) : ScrollView(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val cappedSpec = MeasureSpec.makeMeasureSpec(maxHeightPx, MeasureSpec.AT_MOST)
+            super.onMeasure(widthMeasureSpec, cappedSpec)
+        }
+    }
+
     companion object {
         private const val CHANNEL_ID = "neofloat_edge_channel"
         private const val NOTIFICATION_ID = 4041
-        private const val TAG_SCROLL = "sidebar_scroll"
 
         const val ACTION_START = "com.neofloat.floatingapps.action.START"
         const val ACTION_STOP = "com.neofloat.floatingapps.action.STOP"

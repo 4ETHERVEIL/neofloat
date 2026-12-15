@@ -62,7 +62,6 @@ object NeoDrawableFactory {
         radiusDp: Float = 4f,
     ): FrameLayout {
         val offsetPx = dp(context, shadowOffsetDp)
-        val container = FrameLayout(context)
 
         val shadowView = View(context).apply {
             background = GradientDrawable().apply {
@@ -71,9 +70,20 @@ object NeoDrawableFactory {
                 cornerRadius = dpF(context, radiusDp)
             }
         }
+
+        val container = object : FrameLayout(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                val wSpec = MeasureSpec.makeMeasureSpec(content.measuredWidth, MeasureSpec.EXACTLY)
+                val hSpec = MeasureSpec.makeMeasureSpec(content.measuredHeight, MeasureSpec.EXACTLY)
+                shadowView.measure(wSpec, hSpec)
+            }
+        }
+
         val shadowParams = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.START,
         ).apply {
             leftMargin = offsetPx
             topMargin = offsetPx
@@ -81,7 +91,7 @@ object NeoDrawableFactory {
 
         val contentParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.TOP or Gravity.START,
         ).apply {
             rightMargin = offsetPx

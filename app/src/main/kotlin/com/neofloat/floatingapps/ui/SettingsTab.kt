@@ -34,6 +34,7 @@ import com.neofloat.floatingapps.data.EdgeSide
 import com.neofloat.floatingapps.data.FloatingConfig
 import com.neofloat.floatingapps.data.LaunchMode
 import com.neofloat.floatingapps.data.NeoColorsHex
+import com.neofloat.floatingapps.data.SidebarDensity
 import com.neofloat.floatingapps.data.WindowSizePreset
 import com.neofloat.floatingapps.shizuku.ShizukuStatus
 import com.neofloat.floatingapps.ui.theme.NeoBadge
@@ -46,9 +47,11 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsTab(
     config: FloatingConfig,
+    isBarRunning: Boolean,
     shizukuStatus: ShizukuStatus,
     shizukuActionMessage: String?,
     onUpdateConfig: ((FloatingConfig) -> FloatingConfig) -> Unit,
+    onPreviewBar: () -> Unit,
     onConnectShizuku: () -> Unit,
     onEnableFreeformViaShizuku: () -> Unit,
     onCopyAdbCommand: () -> Unit,
@@ -173,7 +176,86 @@ fun SettingsTab(
             }
         }
 
-        // 2. Ukuran Jendela Floating & Mode Peluncuran
+        // 2. Ukuran Bar Menu Sidebar (yang muncul saat garis diklik)
+        item(key = "sidebar_size_card") {
+            NeoCard(containerColor = NeoPalette.White) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "UKURAN BAR MENU SIDEBAR",
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 13.sp,
+                            color = NeoPalette.Ink,
+                        )
+                        NeoBadge(
+                            text = "${config.sidebarWidthDp}dp",
+                            containerColor = NeoPalette.Cyan,
+                        )
+                    }
+
+                    Text(
+                        text = "Tinggi panel otomatis menyesuaikan jumlah aplikasi dan berhenti scroll di batas maksimal.",
+                        fontSize = 11.sp,
+                        color = NeoPalette.Muted,
+                    )
+
+                    LabeledNeoSlider(
+                        title = "LEBAR BAR MENU",
+                        valueText = "${config.sidebarWidthDp} dp",
+                        value = config.sidebarWidthDp.toFloat(),
+                        valueRange = 176f..300f,
+                        onValueChange = { next ->
+                            onUpdateConfig { it.copy(sidebarWidthDp = next.roundToInt()) }
+                        },
+                    )
+
+                    LabeledNeoSlider(
+                        title = "TINGGI MAKSIMAL BAR",
+                        valueText = "${config.sidebarMaxHeightPercent}% layar",
+                        value = config.sidebarMaxHeightPercent.toFloat(),
+                        valueRange = 35f..85f,
+                        onValueChange = { next ->
+                            onUpdateConfig { it.copy(sidebarMaxHeightPercent = next.roundToInt()) }
+                        },
+                    )
+
+                    Text(
+                        text = "UKURAN ITEM APLIKASI",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        color = NeoPalette.Ink,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SidebarDensity.entries.forEach { density ->
+                            NeoChip(
+                                label = density.label.uppercase(),
+                                selected = config.sidebarDensity == density,
+                                onClick = { onUpdateConfig { it.copy(sidebarDensity = density) } },
+                                selectedColor = NeoPalette.Yellow,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+
+                    if (isBarRunning) {
+                        NeoButton(
+                            text = "TES BUKA BAR MENU",
+                            onClick = onPreviewBar,
+                            containerColor = NeoPalette.Lime,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. Ukuran Jendela Floating & Mode Peluncuran
         item(key = "window_mode_card") {
             NeoCard(containerColor = NeoPalette.Cream) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

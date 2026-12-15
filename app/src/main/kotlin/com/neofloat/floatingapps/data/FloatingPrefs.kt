@@ -17,6 +17,7 @@ class FloatingPrefs(context: Context) {
         }
 
         val edgeSide = enumByName(prefs.getString(KEY_EDGE_SIDE, null), EdgeSide.RIGHT)
+        val sidebarDensity = enumByName(prefs.getString(KEY_SIDEBAR_DENSITY, null), SidebarDensity.NORMAL)
         val sizePreset = enumByName(prefs.getString(KEY_WINDOW_SIZE, null), WindowSizePreset.MEDIUM)
         val launchMode = enumByName(prefs.getString(KEY_LAUNCH_MODE, null), LaunchMode.AUTO)
 
@@ -29,6 +30,9 @@ class FloatingPrefs(context: Context) {
             edgeHeightDp = prefs.getInt(KEY_EDGE_HEIGHT_DP, 108).coerceIn(64, 168),
             edgeOpacityPercent = prefs.getInt(KEY_EDGE_OPACITY, 92).coerceIn(45, 100),
             edgeYFraction = prefs.getFloat(KEY_EDGE_Y_FRACTION, 0.36f).coerceIn(0.06f, 0.86f),
+            sidebarWidthDp = prefs.getInt(KEY_SIDEBAR_WIDTH_DP, 224).coerceIn(176, 300),
+            sidebarMaxHeightPercent = prefs.getInt(KEY_SIDEBAR_MAX_HEIGHT_PCT, 58).coerceIn(35, 85),
+            sidebarDensity = sidebarDensity,
             windowSizePreset = sizePreset,
             launchMode = launchMode,
         )
@@ -44,6 +48,9 @@ class FloatingPrefs(context: Context) {
             .putInt(KEY_EDGE_HEIGHT_DP, config.edgeHeightDp.coerceIn(64, 168))
             .putInt(KEY_EDGE_OPACITY, config.edgeOpacityPercent.coerceIn(45, 100))
             .putFloat(KEY_EDGE_Y_FRACTION, config.edgeYFraction.coerceIn(0.06f, 0.86f))
+            .putInt(KEY_SIDEBAR_WIDTH_DP, config.sidebarWidthDp.coerceIn(176, 300))
+            .putInt(KEY_SIDEBAR_MAX_HEIGHT_PCT, config.sidebarMaxHeightPercent.coerceIn(35, 85))
+            .putString(KEY_SIDEBAR_DENSITY, config.sidebarDensity.name)
             .putString(KEY_WINDOW_SIZE, config.windowSizePreset.name)
             .putString(KEY_LAUNCH_MODE, config.launchMode.name)
             .apply()
@@ -106,6 +113,9 @@ class FloatingPrefs(context: Context) {
         private const val KEY_EDGE_HEIGHT_DP = "edge_height_dp"
         private const val KEY_EDGE_OPACITY = "edge_opacity"
         private const val KEY_EDGE_Y_FRACTION = "edge_y_fraction"
+        private const val KEY_SIDEBAR_WIDTH_DP = "sidebar_width_dp"
+        private const val KEY_SIDEBAR_MAX_HEIGHT_PCT = "sidebar_max_height_pct"
+        private const val KEY_SIDEBAR_DENSITY = "sidebar_density"
         private const val KEY_WINDOW_SIZE = "window_size_preset"
         private const val KEY_LAUNCH_MODE = "launch_mode"
     }

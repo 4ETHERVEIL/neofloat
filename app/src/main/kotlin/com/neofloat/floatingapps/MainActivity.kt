@@ -456,10 +456,14 @@ private fun NeoFloatMainScreen(
             } else {
                 SettingsTab(
                     config = config,
+                    isBarRunning = isRunning,
                     shizukuStatus = shizukuStatus,
                     shizukuActionMessage = shizukuActionMsg,
                     onUpdateConfig = { transform ->
                         config = prefs.update(transform)
+                    },
+                    onPreviewBar = {
+                        FloatingEdgeService.startService(context, openBarImmediately = true)
                     },
                     onConnectShizuku = onConnectShizuku,
                     onEnableFreeformViaShizuku = {
