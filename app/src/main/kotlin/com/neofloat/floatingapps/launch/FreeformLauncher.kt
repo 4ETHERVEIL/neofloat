@@ -21,7 +21,6 @@ data class LaunchOutcome(
 object FreeformLauncher {
 
     private const val WINDOWING_MODE_FREEFORM = 5
-    private var cascadeStep = 0
 
     fun launch(
         context: Context,
@@ -125,16 +124,15 @@ object FreeformLauncher {
             screenHeight = point.y
         }
 
-        val targetW = (screenWidth * config.windowSizePreset.widthRatio).toInt().coerceAtLeast(320)
-        val targetH = (screenHeight * config.windowSizePreset.heightRatio).toInt().coerceAtLeast(420)
+        val targetW = (screenWidth * (config.windowWidthPercent / 100f)).toInt()
+            .coerceIn(minOf(320, screenWidth), screenWidth)
+        val targetH = (screenHeight * (config.windowHeightPercent / 100f)).toInt()
+            .coerceIn(minOf(420, screenHeight), screenHeight)
 
-        val step = cascadeStep % 4
-        cascadeStep++
-        val density = context.resources.displayMetrics.density
-        val delta = ((step - 1) * 18 * density).toInt()
-
-        val left = ((screenWidth - targetW) / 2 + delta).coerceIn(16, (screenWidth - targetW - 16).coerceAtLeast(16))
-        val top = ((screenHeight - targetH) / 2 + delta).coerceIn(48, (screenHeight - targetH - 48).coerceAtLeast(48))
+        val availableX = (screenWidth - targetW).coerceAtLeast(0)
+        val availableY = (screenHeight - targetH).coerceAtLeast(0)
+        val left = (availableX * (config.windowPosXPercent.coerceIn(0, 100) / 100f)).toInt()
+        val top = (availableY * (config.windowPosYPercent.coerceIn(0, 100) / 100f)).toInt()
         return Rect(left, top, left + targetW, top + targetH)
     }
 }

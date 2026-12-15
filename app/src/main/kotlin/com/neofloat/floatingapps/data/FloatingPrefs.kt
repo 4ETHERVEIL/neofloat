@@ -34,6 +34,16 @@ class FloatingPrefs(context: Context) {
             sidebarMaxHeightPercent = prefs.getInt(KEY_SIDEBAR_MAX_HEIGHT_PCT, 58).coerceIn(35, 85),
             sidebarDensity = sidebarDensity,
             windowSizePreset = sizePreset,
+            windowWidthPercent = prefs.getInt(
+                KEY_WINDOW_WIDTH_PCT,
+                (sizePreset.widthRatio * 100f).toInt(),
+            ).coerceIn(30, 100),
+            windowHeightPercent = prefs.getInt(
+                KEY_WINDOW_HEIGHT_PCT,
+                (sizePreset.heightRatio * 100f).toInt(),
+            ).coerceIn(30, 100),
+            windowPosXPercent = prefs.getInt(KEY_WINDOW_POS_X_PCT, 50).coerceIn(0, 100),
+            windowPosYPercent = prefs.getInt(KEY_WINDOW_POS_Y_PCT, 50).coerceIn(0, 100),
             launchMode = launchMode,
         )
     }
@@ -52,6 +62,10 @@ class FloatingPrefs(context: Context) {
             .putInt(KEY_SIDEBAR_MAX_HEIGHT_PCT, config.sidebarMaxHeightPercent.coerceIn(35, 85))
             .putString(KEY_SIDEBAR_DENSITY, config.sidebarDensity.name)
             .putString(KEY_WINDOW_SIZE, config.windowSizePreset.name)
+            .putInt(KEY_WINDOW_WIDTH_PCT, config.windowWidthPercent.coerceIn(30, 100))
+            .putInt(KEY_WINDOW_HEIGHT_PCT, config.windowHeightPercent.coerceIn(30, 100))
+            .putInt(KEY_WINDOW_POS_X_PCT, config.windowPosXPercent.coerceIn(0, 100))
+            .putInt(KEY_WINDOW_POS_Y_PCT, config.windowPosYPercent.coerceIn(0, 100))
             .putString(KEY_LAUNCH_MODE, config.launchMode.name)
             .apply()
     }
@@ -117,6 +131,10 @@ class FloatingPrefs(context: Context) {
         private const val KEY_SIDEBAR_MAX_HEIGHT_PCT = "sidebar_max_height_pct"
         private const val KEY_SIDEBAR_DENSITY = "sidebar_density"
         private const val KEY_WINDOW_SIZE = "window_size_preset"
+        private const val KEY_WINDOW_WIDTH_PCT = "window_width_pct"
+        private const val KEY_WINDOW_HEIGHT_PCT = "window_height_pct"
+        private const val KEY_WINDOW_POS_X_PCT = "window_pos_x_pct"
+        private const val KEY_WINDOW_POS_Y_PCT = "window_pos_y_pct"
         private const val KEY_LAUNCH_MODE = "launch_mode"
     }
 }

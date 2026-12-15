@@ -69,5 +69,9 @@ data class FloatingConfig(
     val sidebarMaxHeightPercent: Int = 58,
     val sidebarDensity: SidebarDensity = SidebarDensity.NORMAL,
     val windowSizePreset: WindowSizePreset = WindowSizePreset.MEDIUM,
+    val windowWidthPercent: Int = 76,
+    val windowHeightPercent: Int = 58,
+    val windowPosXPercent: Int = 50,
+    val windowPosYPercent: Int = 50,
     val launchMode: LaunchMode = LaunchMode.AUTO,
 )

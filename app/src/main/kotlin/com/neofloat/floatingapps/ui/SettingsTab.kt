@@ -271,12 +271,60 @@ fun SettingsTab(
                             NeoChip(
                                 label = preset.label.uppercase(),
                                 selected = config.windowSizePreset == preset,
-                                onClick = { onUpdateConfig { it.copy(windowSizePreset = preset) } },
+                                onClick = {
+                                    onUpdateConfig {
+                                        it.copy(
+                                            windowSizePreset = preset,
+                                            windowWidthPercent = (preset.widthRatio * 100f).toInt(),
+                                            windowHeightPercent = (preset.heightRatio * 100f).toInt(),
+                                        )
+                                    }
+                                },
                                 selectedColor = NeoPalette.Lime,
                                 modifier = Modifier.weight(1f),
                             )
                         }
                     }
+
+                    LabeledNeoSlider(
+                        title = "LEBAR JENDELA",
+                        valueText = "${config.windowWidthPercent}% layar",
+                        value = config.windowWidthPercent.toFloat(),
+                        valueRange = 30f..100f,
+                        onValueChange = { next ->
+                            onUpdateConfig { it.copy(windowWidthPercent = next.roundToInt()) }
+                        },
+                    )
+
+                    LabeledNeoSlider(
+                        title = "TINGGI JENDELA",
+                        valueText = "${config.windowHeightPercent}% layar",
+                        value = config.windowHeightPercent.toFloat(),
+                        valueRange = 30f..100f,
+                        onValueChange = { next ->
+                            onUpdateConfig { it.copy(windowHeightPercent = next.roundToInt()) }
+                        },
+                    )
+
+                    LabeledNeoSlider(
+                        title = "POSISI X (KIRI ↔ KANAN)",
+                        valueText = "${config.windowPosXPercent}%",
+                        value = config.windowPosXPercent.toFloat(),
+                        valueRange = 0f..100f,
+                        onValueChange = { next ->
+                            onUpdateConfig { it.copy(windowPosXPercent = next.roundToInt()) }
+                        },
+                    )
+
+                    LabeledNeoSlider(
+                        title = "POSISI Y (ATAS ↔ BAWAH)",
+                        valueText = "${config.windowPosYPercent}%",
+                        value = config.windowPosYPercent.toFloat(),
+                        valueRange = 0f..100f,
+                        onValueChange = { next ->
+                            onUpdateConfig { it.copy(windowPosYPercent = next.roundToInt()) }
+                        },
+                    )
 
                     Spacer(modifier = Modifier.height(4.dp))
 
