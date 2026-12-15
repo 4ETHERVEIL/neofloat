@@ -178,7 +178,9 @@ private fun NeoFloatMainScreen(
     var statusNotice by remember { mutableStateOf<String?>(null) }
     var shizukuActionMsg by remember { mutableStateOf<String?>(null) }
 
-    // Sinkronkan perubahan SharedPreferences (misal dari tombol Matikan di notifikasi)
+    // Sinkronkan perubahan SharedPreferences (misal dari tombol Matikan di notifikasi).
+    // Catatan: reload ini sengaja langsung (tanpa debounce) supaya slider tetap responsif;
+    // layanan overlay yang di-debounce karena ia me-rebuild view.
     DisposableEffect(prefs) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
             config = prefs.load()
@@ -449,6 +451,8 @@ private fun NeoFloatMainScreen(
                                 )
                             }
                             if (!outcome.success) {
+                                Toast.makeText(context, outcome.message, Toast.LENGTH_LONG).show()
+                            } else if (outcome.methodUsed == "Normal") {
                                 Toast.makeText(context, outcome.message, Toast.LENGTH_LONG).show()
                             }
                         }

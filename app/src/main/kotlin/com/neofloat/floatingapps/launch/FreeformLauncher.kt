@@ -28,8 +28,11 @@ object FreeformLauncher {
         config: FloatingConfig,
         explicitComponent: ComponentName? = null,
     ): LaunchOutcome {
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
+        val launchIntent = runCatching {
+            context.packageManager.getLaunchIntentForPackage(packageName)
+        }.getOrNull()
         val component = explicitComponent ?: launchIntent?.component
+
         if (component == null && launchIntent == null) {
             return LaunchOutcome(
                 success = false,
@@ -40,35 +43,72 @@ object FreeformLauncher {
 
         val bounds = computeFloatingBounds(context, config)
 
-        return when (config.launchMode) {
-            LaunchMode.SHIZUKU -> {
-                if (component == null) {
-                    LaunchOutcome(false, "shizuku", "Komponen utama tidak ditemukan")
-                } else {
-                    val res = ShizukuCommandRunner.launchFreeform(component, bounds)
-                    if (res.isSuccess) {
-                        LaunchOutcome(true, "Shizuku", "Dibuka sebagai jendela floating via Shizuku")
-                    } else {
-                        LaunchOutcome(
-                            false,
-                            "Shizuku",
-                            res.exceptionOrNull()?.message ?: "Shizuku belum aktif",
-                        )
-                    }
-                }
-            }
+        // Urutan strategi: selalu ada jalur cadangan supaya aplikasi tetap terbuka
+        // walaupun Shizuku / Freeform tidak tersedia di perangkat.
+        val strategies = when (config.launchMode) {
+            LaunchMode.SHIZUKU -> listOf(Strategy.SHIZUKU, Strategy.ACTIVITY_OPTIONS, Strategy.FULLSCREEN)
+            LaunchMode.FREEFORM -> listOf(Strategy.ACTIVITY_OPTIONS, Strategy.SHIZUKU, Strategy.FULLSCREEN)
+            LaunchMode.AUTO -> listOf(Strategy.SHIZUKU, Strategy.ACTIVITY_OPTIONS, Strategy.FULLSCREEN)
+        }
 
-            LaunchMode.FREEFORM -> launchViaActivityOptions(context, launchIntent, component, bounds)
-
-            LaunchMode.AUTO -> {
-                if (component != null && ShizukuCommandRunner.isReady()) {
-                    val shizukuRes = ShizukuCommandRunner.launchFreeform(component, bounds)
-                    if (shizukuRes.isSuccess) {
-                        return LaunchOutcome(true, "Shizuku", "Dibuka via Shizuku Freeform")
-                    }
-                }
-                launchViaActivityOptions(context, launchIntent, component, bounds)
+        var lastMessage = "Gagal membuka aplikasi"
+        for (strategy in strategies) {
+            val outcome = when (strategy) {
+                Strategy.SHIZUKU -> launchViaShizuku(component, bounds)
+                Strategy.ACTIVITY_OPTIONS -> launchViaActivityOptions(context, launchIntent, component, bounds)
+                Strategy.FULLSCREEN -> launchFullscreen(context, launchIntent, component)
             }
+            if (outcome.success) return outcome
+            lastMessage = outcome.message
+        }
+
+        return LaunchOutcome(
+            success = false,
+            methodUsed = "none",
+            message = lastMessage,
+        )
+    }
+
+    private enum class Strategy { SHIZUKU, ACTIVITY_OPTIONS, FULLSCREEN }
+
+    /** Jaring pengaman terakhir: buka aplikasi seperti biasa (layar penuh) agar tidak "tidak muncul". */
+    private fun launchFullscreen(
+        context: Context,
+        baseIntent: Intent?,
+        component: ComponentName?,
+    ): LaunchOutcome {
+        val intent = baseIntent
+            ?: component?.let {
+                Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setComponent(it)
+            }
+            ?: return LaunchOutcome(false, "Normal", "Aplikasi tidak punya activity pembuka")
+        return runCatching {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            LaunchOutcome(true, "Normal", "Freeform tidak didukung; aplikasi dibuka layar penuh")
+        }.getOrElse { err ->
+            LaunchOutcome(false, "Normal", err.message ?: "Gagal membuka aplikasi")
+        }
+    }
+
+    private fun launchViaShizuku(component: ComponentName?, bounds: Rect): LaunchOutcome {
+        if (component == null) {
+            return LaunchOutcome(false, "Shizuku", "Komponen utama tidak ditemukan")
+        }
+        if (!ShizukuCommandRunner.isReady()) {
+            return LaunchOutcome(false, "Shizuku", "Shizuku belum aktif")
+        }
+        val res = ShizukuCommandRunner.launchFreeform(component, bounds)
+        return if (res.isSuccess) {
+            LaunchOutcome(true, "Shizuku", "Dibuka sebagai jendela floating via Shizuku")
+        } else {
+            LaunchOutcome(
+                false,
+                "Shizuku",
+                res.exceptionOrNull()?.message ?: "Shizuku gagal membuka aplikasi",
+            )
         }
     }
 
@@ -80,16 +120,14 @@ object FreeformLauncher {
     ): LaunchOutcome {
         val intent = (baseIntent ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(component))
             .apply {
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
-                        Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT,
-                )
+                // FLAG_ACTIVITY_LAUNCH_ADJACENT dibuang: hanya berlaku saat pengirim sudah
+                // berada di mode multi-window dan bisa membuat peluncuran diabaikan.
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
             }
 
         return runCatching {
             val options = ActivityOptions.makeBasic()
-            options.setLaunchBounds(bounds)
+            runCatching { options.setLaunchBounds(bounds) }
             // setLaunchWindowingMode(5) ada di framework Android tetapi tersembunyi dari public SDK stub.
             runCatching {
                 val method = ActivityOptions::class.java.getMethod(

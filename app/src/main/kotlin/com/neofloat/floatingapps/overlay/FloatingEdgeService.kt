@@ -61,7 +61,15 @@ class FloatingEdgeService : Service() {
     private var cachedApps: List<InstalledApp> = emptyList()
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-        mainHandler.post { refreshOverlayFromConfig() }
+        scheduleRefresh()
+    }
+
+    /** Debounce: slider di menu utama menulis prefs berkali-kali; jangan rebuild overlay tiap tick. */
+    private val pendingRefresh = Runnable { refreshOverlayFromConfig() }
+
+    private fun scheduleRefresh() {
+        mainHandler.removeCallbacks(pendingRefresh)
+        mainHandler.postDelayed(pendingRefresh, 180L)
     }
 
     override fun onCreate() {
@@ -104,6 +112,7 @@ class FloatingEdgeService : Service() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(pendingRefresh)
         prefs.unregisterListener(prefListener)
         removeSidebar()
         removeEdgeHandle()
@@ -183,8 +192,10 @@ class FloatingEdgeService : Service() {
         ioExecutor.execute {
             val resolved = appRepository.resolveEnabledApps(packages)
             mainHandler.post {
+                val changed = resolved.map { it.packageName } != cachedApps.map { it.packageName }
                 cachedApps = resolved
-                if (sidebarRootView != null) {
+                // Segarkan panel yang sedang terbuka hanya bila isinya benar-benar berubah.
+                if (changed && sidebarRootView != null) {
                     removeSidebar()
                     openSidebar()
                 }
@@ -367,8 +378,12 @@ class FloatingEdgeService : Service() {
         if (sidebarRootView != null) return
 
         val config = prefs.load()
-        val apps = appRepository.resolveEnabledApps(config.enabledPackages)
-        cachedApps = apps
+        // Pakai cache hasil preload supaya panel bisa dibuka tanpa query PackageManager
+        // di main thread (ini yang membuat buka/tutup panel terasa berat).
+        val apps = cachedApps
+        if (apps.isEmpty()) {
+            preloadEnabledApps()
+        }
 
         val backdrop = object : FrameLayout(this) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -391,7 +406,12 @@ class FloatingEdgeService : Service() {
         val maxScrollHeight = (maxPanelHeight - NeoDrawableFactory.dp(this, 118))
             .coerceAtLeast(NeoDrawableFactory.dp(this, 96))
 
-        val panel = buildSidebarPanel(config, apps, maxScrollHeight)
+        val panel = buildSidebarPanel(
+            config = config,
+            apps = apps,
+            maxScrollHeightPx = maxScrollHeight,
+            showLoading = apps.isEmpty() && config.enabledPackages.isNotEmpty(),
+        )
         val shadowWrapped = NeoDrawableFactory.wrapWithHardShadow(this, panel, shadowOffsetDp = 6, radiusDp = 4f)
         shadowWrapped.setOnClickListener { /* Konsumsi tap di dalam panel agar backdrop tidak menutup. */ }
 
@@ -440,6 +460,7 @@ class FloatingEdgeService : Service() {
         config: FloatingConfig,
         apps: List<InstalledApp>,
         maxScrollHeightPx: Int,
+        showLoading: Boolean = false,
     ): LinearLayout {
         val pad12 = NeoDrawableFactory.dp(this, 12)
         val pad10 = NeoDrawableFactory.dp(this, 10)
@@ -535,13 +556,17 @@ class FloatingEdgeService : Service() {
                 )
             }
             val emptyTitle = TextView(this).apply {
-                text = "BELUM ADA APP DIPILIH"
+                text = if (showLoading) "MEMUAT APLIKASI..." else "BELUM ADA APP DIPILIH"
                 textSize = 12f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(NeoColorsHex.INK)
             }
             val emptyDesc = TextView(this).apply {
-                text = "Atur dulu aplikasi yang mau di-floating di menu utama NeoFloat."
+                text = if (showLoading) {
+                    "Daftar aplikasi sedang disiapkan, coba buka lagi sebentar."
+                } else {
+                    "Atur dulu aplikasi yang mau di-floating di menu utama NeoFloat."
+                }
                 textSize = 11f
                 setTextColor(NeoColorsHex.INK)
                 setPadding(0, NeoDrawableFactory.dp(this@FloatingEdgeService, 4), 0, 0)
@@ -632,7 +657,12 @@ class FloatingEdgeService : Service() {
             )
         }
         val iconView = ImageView(this).apply {
-            setImageDrawable(app.icon)
+            val bmp = app.iconBitmap
+            if (bmp != null) {
+                setImageBitmap(bmp)
+            } else {
+                setImageDrawable(app.icon)
+            }
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
         iconFrame.addView(iconView, FrameLayout.LayoutParams(iconSize, iconSize))
@@ -678,6 +708,10 @@ class FloatingEdgeService : Service() {
                 explicitComponent = app.componentName,
             )
             if (!outcome.success) {
+                mainHandler.post {
+                    Toast.makeText(this, outcome.message, Toast.LENGTH_LONG).show()
+                }
+            } else if (outcome.methodUsed == "Normal") {
                 mainHandler.post {
                     Toast.makeText(this, outcome.message, Toast.LENGTH_LONG).show()
                 }

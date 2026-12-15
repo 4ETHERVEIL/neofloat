@@ -1,9 +1,5 @@
 package com.neofloat.floatingapps.ui
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.Drawable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.TextStyle
@@ -402,7 +397,7 @@ private fun InstalledAppRow(
 
 @Composable
 private fun AppIconFrame(app: InstalledApp, sizeDp: Int) {
-    val imageBitmap = remember(app.packageName) { drawableToImageBitmap(app.icon) }
+    val imageBitmap = remember(app.iconBitmap) { app.iconBitmap?.asImageBitmap() }
     val shape = RoundedCornerShape(4.dp)
     Box(
         modifier = Modifier
@@ -413,23 +408,19 @@ private fun AppIconFrame(app: InstalledApp, sizeDp: Int) {
             .padding(3.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Image(
-            bitmap = imageBitmap,
-            contentDescription = app.label,
-            modifier = Modifier.fillMaxSize(),
-        )
+        if (imageBitmap != null) {
+            Image(
+                bitmap = imageBitmap,
+                contentDescription = app.label,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text(
+                text = app.label.take(1).uppercase(),
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 14.sp,
+                color = NeoPalette.Ink,
+            )
+        }
     }
-}
-
-private fun drawableToImageBitmap(drawable: Drawable): ImageBitmap {
-    if (drawable is BitmapDrawable && drawable.bitmap != null) {
-        return drawable.bitmap.asImageBitmap()
-    }
-    val w = drawable.intrinsicWidth.coerceIn(48, 128)
-    val h = drawable.intrinsicHeight.coerceIn(48, 128)
-    val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-    drawable.setBounds(0, 0, canvas.width, canvas.height)
-    drawable.draw(canvas)
-    return bitmap.asImageBitmap()
 }

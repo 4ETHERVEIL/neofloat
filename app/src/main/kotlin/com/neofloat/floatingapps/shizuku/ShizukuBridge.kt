@@ -78,15 +78,38 @@ object ShizukuCommandRunner {
                 null,
             ) as Process
 
-            val stdout = process.inputStream.bufferedReader().use { it.readText() }
-            val stderr = process.errorStream.bufferedReader().use { it.readText() }
-            val finished = process.waitFor(4, TimeUnit.SECONDS)
-            val code = if (finished) process.exitValue() else -1
+            // stdout & stderr harus dibaca paralel: kalau dibaca bergantian, output besar
+            // (dumpsys) bisa memenuhi buffer dan membuat proses menggantung sampai timeout.
+            val stdoutRef = arrayOfNulls<String>(1)
+            val stderrRef = arrayOfNulls<String>(1)
+            val outThread = Thread {
+                stdoutRef[0] = runCatching {
+                    process.inputStream.bufferedReader().use { it.readText() }
+                }.getOrDefault("")
+            }
+            val errThread = Thread {
+                stderrRef[0] = runCatching {
+                    process.errorStream.bufferedReader().use { it.readText() }
+                }.getOrDefault("")
+            }
+            outThread.start()
+            errThread.start()
+
+            val finished = process.waitFor(6, TimeUnit.SECONDS)
+            if (!finished) {
+                runCatching { process.destroy() }
+            }
+            outThread.join(1500)
+            errThread.join(1500)
+
+            val code = if (finished) runCatching { process.exitValue() }.getOrDefault(-1) else -1
             val combined = buildString {
-                if (stdout.isNotBlank()) append(stdout.trim())
-                if (stderr.isNotBlank()) {
+                val stdout = stdoutRef[0].orEmpty().trim()
+                val stderr = stderrRef[0].orEmpty().trim()
+                if (stdout.isNotEmpty()) append(stdout)
+                if (stderr.isNotEmpty()) {
                     if (isNotEmpty()) append('\n')
-                    append(stderr.trim())
+                    append(stderr)
                 }
             }
             ShellResult(code, combined)
@@ -114,37 +137,88 @@ object ShizukuCommandRunner {
         if (!isReady()) {
             return Result.failure(IllegalStateException("Shizuku tidak aktif"))
         }
-        val safeComponent = "${component.packageName}/${component.className}"
-        val boundsArg = bounds?.let {
-            "--bounds ${it.left} ${it.top} ${it.right} ${it.bottom}"
-        }.orEmpty()
-        // Coba dengan --bounds terlebih dahulu; bila OEM am start tidak mendukung --bounds, fallback tanpa --bounds.
-        val primaryCmd = buildString {
-            append("am start --windowingMode 5 -n ")
-            append(shellQuote(safeComponent))
-            append(" -f 0x18000000")
-            if (boundsArg.isNotEmpty()) {
-                append(' ')
-                append(boundsArg)
+        val safeComponent = shellQuote("${component.packageName}/${component.className}")
+        // Catatan: `am start` tidak mendukung argumen --bounds (hanya `am task resize`).
+        // Jadi: launch dengan windowingMode 5, lalu resize task-nya setelah task muncul.
+        // --allow-background-activity-starts penting karena kita memanggil dari service.
+        val launchCmd = "am start --windowingMode 5 --allow-background-activity-starts " +
+            "-n $safeComponent -f 0x18000000"
+
+        var lastError = "Shizuku am start gagal"
+        for (attempt in 0..1) {
+            val result = runShell(launchCmd)
+            val output = result?.output.orEmpty()
+            val failed = result == null ||
+                result.exitCode != 0 ||
+                output.contains("Error:", ignoreCase = true) ||
+                output.contains("Background activity launch blocked", ignoreCase = true)
+            if (failed) {
+                return Result.failure(IllegalStateException(output.ifBlank { lastError }))
             }
-        }
-        val first = runShell(primaryCmd)
-        if (first != null && first.exitCode == 0 && !first.output.contains("Error:", ignoreCase = true)) {
-            return Result.success(Unit)
-        }
-        if (boundsArg.isNotEmpty()) {
-            val fallbackCmd = "am start --windowingMode 5 -n ${shellQuote(safeComponent)} -f 0x18000000"
-            val second = runShell(fallbackCmd)
-            if (second != null && second.exitCode == 0 && !second.output.contains("Error:", ignoreCase = true)) {
+
+            // Task lama (fullscreen) akan diangkat ke depan dan mengabaikan windowingMode 5.
+            // Kalau setelah launch tidak ada task freeform, buang task lama lalu coba sekali lagi.
+            val freeformTask = waitForFreeformTask(component.packageName)
+            if (freeformTask != null) {
+                if (bounds != null) {
+                    runCatching { resizeTask(freeformTask, bounds) }
+                }
                 return Result.success(Unit)
             }
-            return Result.failure(
-                IllegalStateException(second?.output?.ifBlank { "Gagal am start" } ?: "Shizuku am start gagal"),
-            )
+            if (attempt == 0) {
+                removeNonFreeformTasks(component.packageName)
+            } else {
+                lastError = "Aplikasi tidak mau masuk mode freeform di perangkat ini"
+            }
         }
-        return Result.failure(
-            IllegalStateException(first?.output?.ifBlank { "Gagal am start" } ?: "Shizuku am start gagal"),
+        return Result.failure(IllegalStateException(lastError))
+    }
+
+    private fun waitForFreeformTask(packageName: String): Int? {
+        repeat(4) { attempt ->
+            val dump = runShell("dumpsys activity activities | grep 'Task{'")?.output
+            if (dump != null) {
+                parseFreeformTaskId(dump, packageName, requireFreeform = true)?.let { return it }
+            }
+            if (attempt < 3) runCatching { Thread.sleep(200L) }
+        }
+        return null
+    }
+
+    private fun removeNonFreeformTasks(packageName: String) {
+        val dump = runShell("dumpsys activity activities | grep 'Task{'")?.output ?: return
+        val taskId = parseFreeformTaskId(dump, packageName, requireFreeform = false) ?: return
+        runShell("am task remove $taskId")
+        runCatching { Thread.sleep(300L) }
+    }
+
+    private fun resizeTask(taskId: Int, bounds: Rect): Boolean {
+        val resize = runShell(
+            "am task resize $taskId ${bounds.left} ${bounds.top} ${bounds.right} ${bounds.bottom}",
         )
+        return resize != null &&
+            resize.exitCode == 0 &&
+            !resize.output.contains("Error:", ignoreCase = true) &&
+            !resize.output.contains("Unknown command", ignoreCase = true)
+    }
+
+    private fun parseFreeformTaskId(
+        dump: String,
+        packageName: String,
+        requireFreeform: Boolean,
+    ): Int? {
+        val taskLineRegex = Regex("""Task\{[^}]*}""")
+        var fallbackId: Int? = null
+        for (match in taskLineRegex.findAll(dump)) {
+            val line = match.value
+            val pkgMatch = Regex("""\bA=([^\s}]+)""").find(line) ?: continue
+            if (pkgMatch.groupValues[1] != packageName) continue
+            val idMatch = Regex("""#(\d+)""").find(line) ?: continue
+            val id = idMatch.groupValues[1].toIntOrNull() ?: continue
+            if (line.contains("mode=freeform")) return id
+            if (fallbackId == null) fallbackId = id
+        }
+        return if (requireFreeform) null else fallbackId
     }
 
     private fun shellQuote(raw: String): String {
