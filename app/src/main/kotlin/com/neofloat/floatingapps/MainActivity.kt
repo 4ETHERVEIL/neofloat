@@ -246,6 +246,8 @@ private fun NeoFloatMainScreen(
         statusNotice = "Tombol garis floating aktif di tepi ${current.edgeSide.label}."
     }
 
+    val isRunning = config.serviceDesiredEnabled && hasOverlayPermission && config.enabledPackages.isNotEmpty()
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -292,7 +294,6 @@ private fun NeoFloatMainScreen(
             }
 
             // Master Control Card
-            val isRunning = config.serviceDesiredEnabled && hasOverlayPermission && config.enabledPackages.isNotEmpty()
             NeoCard(
                 containerColor = if (isRunning) NeoPalette.Yellow else NeoPalette.White,
                 contentPadding = PaddingValues(12.dp),
