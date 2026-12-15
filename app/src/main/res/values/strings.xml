@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NeoFloat</string>
+    <string name="notification_channel_name">NeoFloat Edge Bar</string>
+    <string name="notification_title">NeoFloat Aktif</string>
+    <string name="notification_body">Ketuk garis di pinggiran layar untuk membuka bar floating apps.</string>
+    <string name="action_open_menu">Atur App</string>
+    <string name="action_stop_service">Matikan</string>
+</resources>

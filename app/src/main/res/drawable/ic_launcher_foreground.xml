@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Hard shadow -->
+    <path
+        android:fillColor="#111111"
+        android:pathData="M34,34h46v46h-46z" />
+    <!-- Floating card -->
+    <path
+        android:fillColor="#FFFDF5"
+        android:strokeColor="#111111"
+        android:strokeWidth="4"
+        android:pathData="M29,29h46v46h-46z" />
+    <!-- Header strip -->
+    <path
+        android:fillColor="#00E5FF"
+        android:strokeColor="#111111"
+        android:strokeWidth="4"
+        android:pathData="M29,29h46v14h-46z" />
+    <!-- Edge line handle -->
+    <path
+        android:fillColor="#FF6B4A"
+        android:strokeColor="#111111"
+        android:strokeWidth="3"
+        android:pathData="M82,36h8v36h-8z" />
+</vector>
